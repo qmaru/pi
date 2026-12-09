@@ -1,49 +1,53 @@
-FROM node:24-trixie AS base
+FROM golang:alpine AS go
 
-WORKDIR /src
+RUN CGO_ENABLED=0 go install github.com/qmaru/zstdexe@latest
+
+FROM cgr.dev/chainguard/wolfi-base AS builder
 
 ARG PI_VERSION=latest
+ARG PI_REPO=earendil-works/pi
+ARG TARGETARCH
 
-RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION}
+COPY --from=go /go/bin/zstdexe /usr/local/bin/zstdexe
 
-RUN PKG="$(npm root -g)/@earendil-works/pi-coding-agent" \
-    && test -d "$PKG" || { echo "ERROR: package not found: $PKG"; exit 1; } \
-    && find "$PKG" -type f \( -name "*.map" -o -name "*.d.ts" \) -delete \
+RUN apk add --no-cache curl
+
+RUN case "${TARGETARCH:-amd64}" in \
+        amd64) ARCH="x64" ;; \
+        arm64) ARCH="arm64" ;; \
+        *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && ASSET="pi-linux-${ARCH}.tar.gz" \
+    && if [ "${PI_VERSION}" = "latest" ]; then \
+        URL="https://github.com/${PI_REPO}/releases/latest/download/${ASSET}"; \
+    else \
+        URL="https://github.com/${PI_REPO}/releases/download/v${PI_VERSION#v}/${ASSET}"; \
+    fi \
+    && mkdir -p /opt/pi \
+    && curl -fsSL "${URL}" | tar -xzf - --strip-components=1 -C /opt/pi \
     && rm -rf \
-        "$PKG/docs" \
-        "$PKG/examples" \
-        "$PKG/schemas"  \
-        "$PKG/containerization.md" \
-        "$PKG/CHANGELOG.md" \
-        "$PKG/npm-shrinkwrap.json" \
-        "$PKG/node_modules/@mistralai" \
-        "$PKG/node_modules/@aws-sdk" \
-        "$PKG/node_modules/@aws" \
-        "$PKG/node_modules/@aws-crypto" \
-        "$PKG/node_modules/@opentelemetry" \
-        "$PKG/node_modules/@types" \
-    && npm cache clean --force
+        /opt/pi/docs \
+        /opt/pi/examples \
+        /opt/pi/CHANGELOG.md \
+        /opt/pi/README.md \
+    && chmod +x /opt/pi/pi \
+    && zstdexe /opt/pi/pi
 
 FROM cgr.dev/chainguard/wolfi-base AS runtime
 
-RUN apk add --no-cache nodejs-24-minimal curl jq bash ca-certificates tzdata fontconfig fd ripgrep
+RUN apk add --no-cache bash ca-certificates tzdata curl jq fd ripgrep
 
 WORKDIR /workspace
 
-ENV PATH="/usr/local/lib/node_modules/npm/bin:/usr/local/bin:${PATH}" \
-    TZ=UTC \
+ENV TZ=UTC \
     LANG=C.UTF-8 \
-    LC_ALL=C.UTF-8 \
-    NODE_ENV=production \
-    NPM_CONFIG_UPDATE_NOTIFIER=false \
-    NPM_CONFIG_FUND=false
+    LC_ALL=C.UTF-8
 
-COPY --from=base /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=builder /opt/pi /opt/pi
+COPY prompts/AGENTS.md prompts/README.md ./
 
-COPY prompts/AGENTS.md prompts/README.md .
-
-RUN ln -sf /usr/local/lib/node_modules /usr/bin/node_modules \
-    && ln -sf /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/cli.js /usr/sbin/pi
+RUN mkdir -p /usr/local/bin \
+    && ln -sf /opt/pi/pi /usr/local/bin/pi
 
 FROM runtime AS pi
 

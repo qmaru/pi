@@ -7,6 +7,4 @@ This is a lightweight pi agent.
 - wolfi linux (glibc)
 - POSIX shell / bash
 - BusyBox utilities
-- Node.js 24
-- npm 11 / npx 11
-- curl / jq
+- curl / jq / fd / ripgrep

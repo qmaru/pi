@@ -4,23 +4,20 @@ This is a minimal agent runtime environment.
 
 ## Operating System
 
-- Wolfi Linux
+- Wolfi Linux (glibc)
 - Package manager: apk
 
 ## Shell Environment
 
-- POSIX shell
+- POSIX shell (Bash)
 - BusyBox utilities
-
-## Runtime
-
-- Node.js 24 / npx / npm
 
 ## Available Commands
 
 The following commands are available:
 
-- `node`
+- `curl`
+- `jq`
 - `fd`
 - `rg`
 
@@ -30,9 +27,12 @@ Do not assume any other command exists.
 
 The following packages are installed:
 
-- ca-certificates
-- tzdata
-- fontconfig
+- `curl`
+- `jq`
+- `fd`
+- `rg`
+- `ca-certificates`
+- `tzdata`
 
 ## Directory Layout
 
